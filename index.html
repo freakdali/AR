@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AR layers prototype</title>
+<meta name="claude:search" content="A browser-based augmented reality editor prototype, similar to Artivive. You upload an artwork image, add video and 3D model layers, arrange them in a 3D preview, then point a phone camera at the artwork to see the layers come alive. Light aluminium editor with an orange accent and a large 3D viewport.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--panel:light-dark(#f6f6f7,#1d1e21);--ink:light-dark(#0b0b0c,#ececee);--mute:light-dark(#5d6067,#9a9ca3);--line:light-dark(#cfd1d5,#2d2f33);--acc:#ff4f00;--view:light-dark(#d9dbdf,#0d0e10)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:500;margin:0;line-height:1.05}
+button,label.btn{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+button:focus-visible,label.btn:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+button.go{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+button[disabled]{opacity:.45;cursor:default}
+[hidden]{display:none!important}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;padding:18px max(16px,calc((100vw - 1240px)/2));border-bottom:1px solid var(--line)}
+header h1{font-size:clamp(28px,4vw,40px)}
+header p{margin:0;color:var(--mute);flex:1 1 280px;max-width:60ch}
+</style>
+<header>
+  <h1>AR layers</h1>
+  <p>Upload an artwork, stack video and 3D layers on it, then point your phone at the real artwork to see them.</p>
+  <button class="go" id="startAR" type="button">Start AR</button>
+</header>
+
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;max-width:1240px;margin:0 auto;gap:16px;padding:16px}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}}
+#view{position:relative;background:var(--view);border-radius:12px;overflow:hidden;height:min(68vh,640px);min-height:340px;touch-action:none}
+#view canvas{display:block;width:100%;height:100%}
+.modes{position:absolute;left:12px;top:12px;display:flex;gap:6px}
+.modes button{min-height:40px;padding:0 12px;font-size:14px}
+.modes button[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
+.hint{position:absolute;left:12px;bottom:10px;right:12px;font-size:13px;color:var(--mute);pointer-events:none}
+aside{display:flex;flex-direction:column;gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.card h2{font-size:18px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.row>*{flex:1 1 auto}
+#art{display:flex;gap:12px;align-items:center}
+#art img{width:64px;height:64px;object-fit:cover;border-radius:6px;border:1px solid var(--line);background:#fff}
+#art span{font-size:14px;color:var(--mute)}
+#layers{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+#layers li{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:4px 4px 4px 12px;cursor:pointer}
+#layers li.on{border-color:var(--acc);box-shadow:inset 3px 0 0 var(--acc)}
+#layers li b{font-weight:500;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#layers li small{color:var(--mute);font-size:13px}
+#layers li button{min-height:36px;padding:0 10px;font-size:13px}
+.empty{color:var(--mute);font-size:14px;margin:0}
+.note{font-size:13px;color:var(--mute);margin:0}
+</style>
+<main>
+  <section id="view" aria-label="3D preview">
+    <div class="modes" role="group" aria-label="Transform mode">
+      <button type="button" data-m="translate" aria-pressed="true">Move</button>
+      <button type="button" data-m="rotate" aria-pressed="false">Rotate</button>
+      <button type="button" data-m="scale" aria-pressed="false">Scale</button>
+    </div>
+    <div class="hint">Drag to orbit · tap a layer to select it · use the handles to place it</div>
+  </section>
+
+  <aside>
+    <div class="card">
+      <h2>Artwork (image target)</h2>
+      <div id="art"><img id="artThumb" alt="Current artwork"><span id="artName">Demo artwork</span></div>
+      <div class="row">
+        <label class="btn">Upload image<input type="file" id="artFile" accept="image/*"></label>
+        <button type="button" id="showArt">Show full screen</button>
+      </div>
+      <p class="note">Detailed, high-contrast images track best. Flat colours and large empty areas track poorly.</p>
+    </div>
+
+    <div class="card">
+      <h2>Layers</h2>
+      <ul id="layers"></ul>
+      <p class="empty" id="noLayers" hidden>No layers yet.</p>
+      <div class="row">
+        <label class="btn">+ Video<input type="file" id="vidFile" accept="video/*"></label>
+        <label class="btn">+ 3D model (.glb)<input type="file" id="glbFile" accept=".glb,.gltf,model/gltf-binary"></label>
+      </div>
+      <div class="row">
+        <button type="button" id="demoAnim">+ Demo animation</button>
+        <button type="button" id="demoObj">+ Demo 3D object</button>
+      </div>
+      <p class="note">Demo artwork and layers are generated by this page so you can test right away.</p>
+    </div>
+  </aside>
+</main>
+
+<style>
+.how{max-width:1240px;margin:0 auto;padding:8px 16px 48px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px}
+.how div{border-top:3px solid var(--ink);padding-top:12px}
+.how h3{font-size:17px;margin-bottom:6px}
+.how p{margin:0;color:var(--mute);font-size:15px}
+</style>
+<section class="how" aria-label="How to test">
+  <div><h3>Set up the scene</h3><p>Use the demo artwork or upload your own, then add layers and place them in the preview.</p></div>
+  <div><h3>Show the artwork</h3><p>Open the same page on a laptop and tap “Show full screen”, or print the image.</p></div>
+  <div><h3>Scan with your phone</h3><p>On the phone, press Start AR, allow the camera and point it at the artwork. Videos play when it's found.</p></div>
+</section>
+
+<style>
+#ar{position:fixed;inset:0;background:#000;z-index:50;display:none}
+#ar.open{display:block}
+#arBox{position:absolute;inset:0;overflow:hidden}
+#arBar{position:absolute;top:0;left:0;right:0;display:flex;gap:8px;padding:max(12px,env(safe-area-inset-top)) 12px 12px;z-index:60}
+#arBar button{background:rgba(20,21,23,.7);color:#fff;border-color:rgba(255,255,255,.25)}
+#arMsg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(90vw,420px);color:#fff;text-align:center;z-index:55;font-size:16px}
+#arMsg b{display:block;font-size:22px;font-weight:500;margin-bottom:8px}
+#arMsg .bar{height:6px;background:#333;border-radius:3px;margin-top:14px;overflow:hidden}
+#arMsg .bar i{display:block;height:100%;width:0;background:var(--acc)}
+#full{position:fixed;inset:0;background:#fff;z-index:70;display:none;align-items:center;justify-content:center;cursor:zoom-out}
+#full.open{display:flex}
+#full img{max-width:100%;max-height:100%;object-fit:contain}
+</style>
+<div id="ar" role="dialog" aria-label="AR camera view">
+  <div id="arBox"></div>
+  <div id="arBar"><button type="button" id="arClose">Close</button><button type="button" id="arSound" hidden>Sound on</button></div>
+  <div id="arMsg"></div>
+</div>
+<div id="full" role="dialog" aria-label="Artwork full screen"><img id="fullImg" alt="Artwork"></div>
+
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+  "mind-ar/":"https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {TransformControls} from 'three/addons/controls/TransformControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+
+const $ = id => document.getElementById(id);
+const view = $('view');
+
+/* ---------- preview renderer ---------- */
+const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+view.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(40, 1, 0.01, 100);
+camera.position.set(0.9, 0.35, 2.3);
+const orbit = new OrbitControls(camera, renderer.domElement);
+orbit.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x666677, 2.2));
+const grid = new THREE.GridHelper(4, 40, 0x888888, 0x888888);
+grid.material.opacity = .18; grid.material.transparent = true;
+grid.rotation.x = Math.PI/2; grid.position.z = -0.002;
+scene.add(grid);
+
+/* Everything shown in AR lives in `content`; units: artwork width = 1, centred, facing +Z */
+const content = new THREE.Group();
+content.add(new THREE.HemisphereLight(0xffffff, 0x555566, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 2); sun.position.set(0.5, 1, 1.5); content.add(sun);
+scene.add(content);
+
+const artMat = new THREE.MeshBasicMaterial({color:0xffffff});
+const artPlane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), artMat);
+scene.add(artPlane);
+const frame = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(1,1)), new THREE.LineBasicMaterial({color:0xff4f00}));
+scene.add(frame);
+
+const gizmo = new TransformControls(camera, renderer.domElement);
+gizmo.setSize(0.8);
+gizmo.addEventListener('dragging-changed', e => orbit.enabled = !e.value);
+scene.add(gizmo);
+
+function resize(){
+  const w = view.clientWidth, h = view.clientHeight;
+  renderer.setSize(w, h, false); camera.aspect = w/h; camera.updateProjectionMatrix();
+}
+const ro = new ResizeObserver(resize); ro.observe(view);
+
+/* ---------- artwork ---------- */
+let artImg = null, artAspect = 1, compiledUrl = null;
+
+function setArtwork(img, name){
+  // downscale very large images: faster compile, same tracking
+  const max = 1000, s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.naturalWidth*s); c.height = Math.round(img.naturalHeight*s);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  const url = c.toDataURL('image/jpeg', .92);
+  const out = new Image();
+  out.onload = () => {
+    artImg = out; artAspect = c.height / c.width;
+    if (compiledUrl){ URL.revokeObjectURL(compiledUrl); compiledUrl = null; }
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    artMat.map?.dispose(); artMat.map = tex; artMat.needsUpdate = true;
+    artPlane.scale.set(1, artAspect, 1); frame.scale.set(1, artAspect, 1);
+    $('artThumb').src = url; $('fullImg').src = url;
+    $('artName').textContent = name;
+  };
+  out.src = url;
+}
+
+function demoArtwork(){
+  // a busy, high-contrast generated painting: lots of corners = good tracking
+  const c = document.createElement('canvas'); c.width = 800; c.height = 1000;
+  const g = c.getContext('2d');
+  let seed = 7; const r = () => (seed = (seed*16807) % 2147483647) / 2147483647;
+  g.fillStyle = '#f3efe6'; g.fillRect(0,0,800,1000);
+  const pal = ['#ff4f00','#111','#1f5fbf','#f2c200','#2a9d5c','#d8d8d8'];
+  for (let i=0;i<140;i++){
+    g.fillStyle = pal[i%pal.length]; g.globalAlpha = .55 + r()*.45;
+    const x=r()*800, y=r()*1000, s=20+r()*120;
+    if (i%3===0){ g.beginPath(); g.arc(x,y,s/2,0,Math.PI*2); g.fill(); }
+    else if (i%3===1){ g.fillRect(x,y,s,s*(.3+r())); }
+    else { g.beginPath(); g.moveTo(x,y); g.lineTo(x+s,y+s*.2); g.lineTo(x+s*.3,y+s); g.closePath(); g.fill(); }
+  }
+  g.globalAlpha = 1; g.strokeStyle = '#111'; g.lineWidth = 3;
+  for (let i=0;i<40;i++){ g.beginPath(); g.moveTo(r()*800,r()*1000); g.lineTo(r()*800,r()*1000); g.stroke(); }
+  g.fillStyle = '#111'; g.font = '600 64px Geist, sans-serif'; g.fillText('AR LAYERS', 40, 950);
+  const img = new Image(); img.onload = () => setArtwork(img, 'Demo artwork'); img.src = c.toDataURL('image/png');
+}
+
+$('artFile').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  const img = new Image(); img.onload = () => setArtwork(img, f.name); img.src = URL.createObjectURL(f);
+  e.target.value = '';
+};
+$('showArt').onclick = () => { $('full').classList.add('open'); try{ $('full').requestFullscreen?.().catch(()=>{}); }catch{} };
+$('full').onclick = () => { $('full').classList.remove('open'); try{ document.fullscreenElement && document.exitFullscreen(); }catch{} };
+
+/* ---------- layers ---------- */
+const layers = []; // {id,name,type,obj,video?,tick?}
+let selected = null, nextId = 1;
+
+function addLayer(name, type, obj, extra = {}){
+  const L = {id: nextId++, name, type, obj, ...extra};
+  obj.userData.layer = L;
+  content.add(obj); layers.push(L); select(L); renderList();
+  return L;
+}
+function removeLayer(L){
+  content.remove(L.obj);
+  if (L.video){ L.video.pause(); L.video.removeAttribute('src'); L.video.load(); }
+  layers.splice(layers.indexOf(L), 1);
+  if (selected === L) select(null);
+  renderList();
+}
+function select(L){
+  selected = L;
+  L ? gizmo.attach(L.obj) : gizmo.detach();
+  renderList();
+}
+function renderList(){
+  const ul = $('layers');
+  ul.innerHTML = '';
+  $('noLayers').hidden = layers.length > 0;
+  for (const L of layers){
+    const li = document.createElement('li');
+    if (L === selected) li.className = 'on';
+    const b = document.createElement('b'); b.textContent = L.name;
+    const sm = document.createElement('small'); sm.textContent = L.type;
+    const del = document.createElement('button'); del.type = 'button'; del.textContent = 'Remove';
+    del.onclick = ev => { ev.stopPropagation(); removeLayer(L); };
+    li.append(b, sm, del);
+    li.onclick = () => select(L);
+    ul.append(li);
+  }
+}
+
+function planeFor(tex, aspect){
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, aspect),
+    new THREE.MeshBasicMaterial({map:tex, transparent:true, side:THREE.DoubleSide, toneMapped:false}));
+  return m;
+}
+
+// video layer: covers the artwork by default, like Artivive
+$('vidFile').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  const v = document.createElement('video');
+  v.src = URL.createObjectURL(f); v.loop = true; v.muted = true; v.playsInline = true;
+  v.setAttribute('playsinline', ''); v.preload = 'auto';
+  v.addEventListener('loadedmetadata', () => {
+    const tex = new THREE.VideoTexture(v); tex.colorSpace = THREE.SRGBColorSpace;
+    const asp = v.videoHeight / v.videoWidth || artAspect;
+    const m = planeFor(tex, asp);
+    m.position.z = 0.005;
+    addLayer(f.name, 'Video', m, {video: v});
+    v.play().catch(()=>{});
+  }, {once:true});
+  e.target.value = '';
+};
+
+// 3D model layer: normalised to half the artwork width, standing in front of it
+const gltf = new GLTFLoader();
+function fitModel(root, size){
+  const box = new THREE.Box3().setFromObject(root);
+  const dim = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
+  const s = size / Math.max(dim.x, dim.y, dim.z || 1e-6);
+  const holder = new THREE.Group();
+  root.position.sub(mid); root.position.y += dim.y/2;
+  const inner = new THREE.Group(); inner.add(root); inner.scale.setScalar(s);
+  holder.add(inner);
+  return holder;
+}
+$('glbFile').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  const url = URL.createObjectURL(f);
+  gltf.load(url, res => {
+    const holder = fitModel(res.scene, 0.5);
+    holder.position.set(0, -artAspect/4, 0.15);
+    let mixer = null;
+    if (res.animations.length){ mixer = new THREE.AnimationMixer(res.scene); res.animations.forEach(a => mixer.clipAction(a).play()); }
+    addLayer(f.name, '3D', holder, {tick: dt => mixer?.update(dt)});
+  }, undefined, err => alertBox('That model could not be loaded. Use a single .glb file (textures embedded, no Draco compression).'));
+  e.target.value = '';
+};
+
+// demo animated layer (stands in for a video, generated in the page)
+$('demoAnim').onclick = () => {
+  const c = document.createElement('canvas'); c.width = c.height = 512;
+  const g = c.getContext('2d');
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const m = planeFor(tex, 1);
+  m.scale.setScalar(0.6); m.position.set(0, artAspect*0.15, 0.02);
+  let t = 0;
+  addLayer('Demo animation', 'Video', m, {tick: dt => {
+    t += dt; g.clearRect(0,0,512,512);
+    for (let i=0;i<6;i++){
+      const k = (t*0.5 + i/6) % 1;
+      g.strokeStyle = `rgba(255,79,0,${1-k})`; g.lineWidth = 14*(1-k)+2;
+      g.beginPath(); g.arc(256,256,20+k*230,0,Math.PI*2); g.stroke();
+    }
+    g.fillStyle = '#ff4f00'; g.beginPath(); g.arc(256,256,40+12*Math.sin(t*4),0,Math.PI*2); g.fill();
+    tex.needsUpdate = true;
+  }});
+};
+
+// demo 3D object
+$('demoObj').onclick = () => {
+  const mesh = new THREE.Mesh(new THREE.TorusKnotGeometry(0.5, 0.17, 160, 24),
+    new THREE.MeshStandardMaterial({color:0xff4f00, metalness:.3, roughness:.35}));
+  const holder = fitModel(mesh, 0.4);
+  holder.position.set(0.15, -artAspect*0.2, 0.2);
+  addLayer('Demo 3D object', '3D', holder, {tick: dt => { mesh.rotation.y += dt*0.8; }});
+};
+
+/* modes */
+document.querySelectorAll('.modes button').forEach(b => b.onclick = () => {
+  gizmo.setMode(b.dataset.m);
+  document.querySelectorAll('.modes button').forEach(x => x.setAttribute('aria-pressed', x === b));
+});
+
+/* tap-to-select in the viewport */
+const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
+let downAt = null;
+renderer.domElement.addEventListener('pointerdown', e => downAt = [e.clientX, e.clientY]);
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!downAt || Math.hypot(e.clientX-downAt[0], e.clientY-downAt[1]) > 6 || gizmo.dragging) return;
+  const r = renderer.domElement.getBoundingClientRect();
+  ptr.set(((e.clientX-r.left)/r.width)*2-1, -((e.clientY-r.top)/r.height)*2+1);
+  ray.setFromCamera(ptr, camera);
+  const hit = ray.intersectObjects(layers.map(l => l.obj), true)[0];
+  if (hit){ let o = hit.object; while (o && !o.userData.layer) o = o.parent; select(o?.userData.layer || null); }
+  else select(null);
+});
+
+/* preview loop */
+const clock = new THREE.Clock();
+let previewOn = true;
+function tickLayers(dt){ for (const L of layers) L.tick?.(dt); }
+renderer.setAnimationLoop(() => {
+  if (!previewOn) return;
+  const dt = Math.min(clock.getDelta(), 0.1);
+  tickLayers(dt); orbit.update(); renderer.render(scene, camera);
+});
+
+/* ---------- AR mode ---------- */
+const ar = $('ar'), arMsg = $('arMsg');
+let mind = null;
+
+function msg(title, text, pct){
+  arMsg.innerHTML = '';
+  if (!title) return;
+  const b = document.createElement('b'); b.textContent = title; arMsg.append(b);
+  if (text){ const p = document.createElement('div'); p.textContent = text; arMsg.append(p); }
+  if (pct != null){ const bar = document.createElement('div'); bar.className = 'bar'; const i = document.createElement('i'); i.style.width = pct + '%'; bar.append(i); arMsg.append(bar); }
+}
+function alertBox(text){ ar.classList.add('open'); msg('Something went wrong', text); }
+
+async function startAR(){
+  if (!artImg) return;
+  ar.classList.add('open'); previewOn = false; gizmo.detach();
+  // play videos muted now, inside the tap, so phones allow it later
+  layers.forEach(L => { if (L.video){ L.video.muted = true; L.video.play().then(()=>L.video.pause()).catch(()=>{}); } });
+  try {
+    msg('Loading AR engine', 'About 2 MB, only the first time.');
+    const [{Compiler}, {MindARThree}] = await Promise.all([
+      import('mind-ar/dist/mindar-image.prod.js'),
+      import('mind-ar/dist/mindar-image-three.prod.js')
+    ]);
+    if (!compiledUrl){
+      msg('Preparing the artwork', 'Analysing the image for tracking…', 0);
+      const compiler = new Compiler();
+      await compiler.compileImageTargets([artImg], p => msg('Preparing the artwork', 'Analysing the image for tracking…', Math.round(p)));
+      const buf = await compiler.exportData();
+      compiledUrl = URL.createObjectURL(new Blob([buf]));
+    }
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('nocam');
+    msg('Starting camera', 'Allow camera access when asked.');
+    mind = new MindARThree({container: $('arBox'), imageTargetSrc: compiledUrl, uiScanning: 'no', uiLoading: 'no', uiError: 'no', filterMinCF: 0.0001, filterBeta: 0.001});
+    const anchor = mind.addAnchor(0);
+    anchor.group.add(content); // same units as the preview: artwork width = 1
+    const vids = layers.filter(L => L.video).map(L => L.video);
+    anchor.onTargetFound = () => { msg(''); vids.forEach(v => v.play().catch(()=>{})); };
+    anchor.onTargetLost = () => { msg('Point at the artwork', ''); vids.forEach(v => v.pause()); };
+    $('arSound').hidden = vids.length === 0;
+    await mind.start();
+    msg('Point at the artwork', 'Hold the phone so the whole image is in view.');
+    const c2 = new THREE.Clock();
+    mind.renderer.setAnimationLoop(() => { tickLayers(Math.min(c2.getDelta(), .1)); mind.renderer.render(mind.scene, mind.camera); });
+  } catch (err){
+    console.error(err);
+    const cam = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError' || err.message === 'nocam' || /permission|getUserMedia|video/i.test(String(err.message)));
+    msg(cam ? 'Camera not available here' : 'Could not start AR',
+        cam ? 'This page needs camera access. Open it from an https:// address in Safari or Chrome on your phone, and allow the camera.' : String(err && err.message || err));
+  }
+}
+
+function stopAR(){
+  try { mind?.renderer.setAnimationLoop(null); mind?.stop(); } catch {}
+  $('arBox').innerHTML = '';
+  mind = null;
+  scene.add(content);
+  layers.forEach(L => { if (L.video){ L.video.muted = true; $('arSound').textContent = 'Sound on'; L.video.play().catch(()=>{}); } });
+  ar.classList.remove('open'); msg('');
+  previewOn = true; clock.getDelta();
+  if (selected) gizmo.attach(selected.obj);
+}
+
+$('startAR').onclick = startAR;
+$('arClose').onclick = stopAR;
+$('arSound').onclick = () => {
+  const on = $('arSound').textContent === 'Sound on';
+  layers.forEach(L => { if (L.video){ L.video.muted = !on; } });
+  $('arSound').textContent = on ? 'Sound off' : 'Sound on';
+};
+
+demoArtwork();
+renderList();
+</script>
+</body>
+</html>
