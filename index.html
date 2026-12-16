@@ -3,22 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AR layers prototype</title>
-<meta name="claude:search" content="A browser-based augmented reality editor prototype, similar to Artivive. You upload an artwork image, add video and 3D model layers, arrange them in a 3D preview, then point a phone camera at the artwork to see the layers come alive. Light aluminium editor with an orange accent and a large 3D viewport.">
+<title>AR layers</title>
+<meta name="claude:search" content="A browser-based augmented reality editor, similar to Artivive. Upload an artwork image, add video and 3D model layers, arrange them in a 3D preview, then save the project and share a link and QR code that opens it in AR on a phone. Light aluminium editor with an orange accent, a large 3D viewport and a grid of saved projects.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--panel:light-dark(#f6f6f7,#1d1e21);--ink:light-dark(#0b0b0c,#ececee);--mute:light-dark(#5d6067,#9a9ca3);--line:light-dark(#cfd1d5,#2d2f33);--acc:#ff4f00;--view:light-dark(#d9dbdf,#0d0e10)}
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--panel:light-dark(#f6f6f7,#1d1e21);--ink:light-dark(#0b0b0c,#ececee);--mute:light-dark(#5d6067,#9a9ca3);--line:light-dark(#cfd1d5,#2d2f33);--acc:#ff4f00;--view:light-dark(#d9dbdf,#0d0e10);--ok:light-dark(#1e7a46,#4cc785);--bad:light-dark(#b3261e,#ff8a80)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3{font-weight:500;margin:0;line-height:1.05}
-button,label.btn{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
-button:focus-visible,label.btn:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+button,label.btn,a.btn{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+button:focus-visible,a.btn:focus-visible,label.btn:focus-within,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 button.go{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
 button[disabled]{opacity:.45;cursor:default}
-[hidden]{display:none!important}
 input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+input[type=text],input[type=password],select{font:inherit;font-size:16px;min-height:44px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+.field{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mute)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -28,38 +30,46 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 header{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;padding:18px max(16px,calc((100vw - 1240px)/2));border-bottom:1px solid var(--line)}
 header h1{font-size:clamp(28px,4vw,40px)}
 header p{margin:0;color:var(--mute);flex:1 1 280px;max-width:60ch}
+header nav{display:flex;gap:8px;flex-wrap:wrap}
+#ghBtn .dot{width:9px;height:9px;border-radius:50%;background:var(--mute)}
+#ghBtn.on .dot{background:var(--ok)}
 </style>
 <header>
   <h1>AR layers</h1>
-  <p>Upload an artwork, stack video and 3D layers on it, then point your phone at the real artwork to see them.</p>
-  <button class="go" id="startAR" type="button">Start AR</button>
+  <p>Upload an artwork, stack video and 3D layers on it, save it as a project and share its link or QR code.</p>
+  <nav>
+    <button type="button" id="ghBtn"><span class="dot"></span><span id="ghLabel">Connect GitHub</span></button>
+    <a class="btn" href="#projects">My projects</a>
+  </nav>
 </header>
 
 <style>
 main{display:grid;grid-template-columns:minmax(0,1fr) 340px;max-width:1240px;margin:0 auto;gap:16px;padding:16px}
 @media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}}
-#view{position:relative;background:var(--view);border-radius:12px;overflow:hidden;height:min(68vh,640px);min-height:340px;touch-action:none}
+#view{position:relative;background:var(--view);border-radius:12px;overflow:hidden;height:min(72vh,700px);min-height:340px;touch-action:none}
 #view canvas{display:block;width:100%;height:100%}
-.modes{position:absolute;left:12px;top:12px;display:flex;gap:6px}
+.modes{position:absolute;left:12px;top:12px;display:flex;gap:6px;flex-wrap:wrap;right:12px}
 .modes button{min-height:40px;padding:0 12px;font-size:14px}
 .modes button[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
+.modes #testAR{margin-left:auto}
 .hint{position:absolute;left:12px;bottom:10px;right:12px;font-size:13px;color:var(--mute);pointer-events:none}
 aside{display:flex;flex-direction:column;gap:16px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px}
-.card h2{font-size:18px}
+.card h2{font-size:18px;display:flex;align-items:center;gap:8px}
+.card h2 small{font-size:13px;color:var(--mute);font-weight:400;margin-left:auto}
 .row{display:flex;flex-wrap:wrap;gap:8px}
 .row>*{flex:1 1 auto}
 #art{display:flex;gap:12px;align-items:center}
 #art img{width:64px;height:64px;object-fit:cover;border-radius:6px;border:1px solid var(--line);background:#fff}
-#art span{font-size:14px;color:var(--mute)}
+#art span{font-size:14px;color:var(--mute);overflow-wrap:anywhere}
 #layers{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 #layers li{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:4px 4px 4px 12px;cursor:pointer}
 #layers li.on{border-color:var(--acc);box-shadow:inset 3px 0 0 var(--acc)}
 #layers li b{font-weight:500;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #layers li small{color:var(--mute);font-size:13px}
 #layers li button{min-height:36px;padding:0 10px;font-size:13px}
-.empty{color:var(--mute);font-size:14px;margin:0}
 .note{font-size:13px;color:var(--mute);margin:0}
+.warn{font-size:13px;color:var(--bad);margin:0}
 </style>
 <main>
   <section id="view" aria-label="3D preview">
@@ -67,48 +77,73 @@ aside{display:flex;flex-direction:column;gap:16px}
       <button type="button" data-m="translate" aria-pressed="true">Move</button>
       <button type="button" data-m="rotate" aria-pressed="false">Rotate</button>
       <button type="button" data-m="scale" aria-pressed="false">Scale</button>
+      <button type="button" id="testAR">Test AR here</button>
     </div>
     <div class="hint">Drag to orbit · tap a layer to select it · use the handles to place it</div>
   </section>
 
   <aside>
     <div class="card">
-      <h2>Artwork (image target)</h2>
+      <h2>Project <small id="editing">New</small></h2>
+      <label class="field">Name<input type="text" id="pName" placeholder="e.g. Sunset painting" maxlength="60"></label>
+      <label class="field">Tracking<select id="pTrack"></select></label>
+      <div class="row">
+        <button type="button" class="go" id="save">Save project</button>
+        <button type="button" id="newProj">New</button>
+      </div>
+      <p class="note" id="saveNote">Saving publishes the project to your GitHub repo, with its own link and QR code.</p>
+    </div>
+
+    <div class="card">
+      <h2>Artwork</h2>
       <div id="art"><img id="artThumb" alt="Current artwork"><span id="artName">Demo artwork</span></div>
       <div class="row">
         <label class="btn">Upload image<input type="file" id="artFile" accept="image/*"></label>
         <button type="button" id="showArt">Show full screen</button>
       </div>
-      <p class="note">Detailed, high-contrast images track best. Flat colours and large empty areas track poorly.</p>
+      <p class="note">Detailed, high-contrast images track best. Prints track better than screens.</p>
     </div>
 
     <div class="card">
       <h2>Layers</h2>
       <ul id="layers"></ul>
-      <p class="empty" id="noLayers" hidden>No layers yet.</p>
+      <p class="note" id="noLayers" hidden>No layers yet.</p>
       <div class="row">
-        <label class="btn">+ Video<input type="file" id="vidFile" accept="video/*"></label>
-        <label class="btn">+ 3D model (.glb)<input type="file" id="glbFile" accept=".glb,.gltf,model/gltf-binary"></label>
+        <label class="btn">+ Video<input type="file" id="vidFile" accept="video/mp4,video/*"></label>
+        <label class="btn">+ 3D model (.glb)<input type="file" id="glbFile" accept=".glb,model/gltf-binary"></label>
       </div>
       <div class="row">
         <button type="button" id="demoAnim">+ Demo animation</button>
         <button type="button" id="demoObj">+ Demo 3D object</button>
       </div>
-      <p class="note">Demo artwork and layers are generated by this page so you can test right away.</p>
+      <p class="warn" id="sizeWarn" hidden></p>
+      <p class="note">Keep videos as MP4 under about 25 MB so they start fast on phones.</p>
     </div>
   </aside>
 </main>
 
 <style>
-.how{max-width:1240px;margin:0 auto;padding:8px 16px 48px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px}
-.how div{border-top:3px solid var(--ink);padding-top:12px}
-.how h3{font-size:17px;margin-bottom:6px}
-.how p{margin:0;color:var(--mute);font-size:15px}
+#projects{max-width:1240px;margin:0 auto;padding:24px 16px 56px;scroll-margin-top:16px}
+#projects>div:first-child{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;border-top:3px solid var(--ink);padding-top:14px;margin-bottom:16px}
+#projects h2{font-size:clamp(26px,3vw,34px)}
+#projects .note{flex:1}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:16px}
+.proj{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+.proj .thumb{aspect-ratio:4/3;background:var(--view);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.proj .thumb img{width:100%;height:100%;object-fit:cover}
+.proj .thumb span{font-size:13px;color:var(--mute)}
+.proj .meta{padding:12px 14px 4px}
+.proj h3{font-size:18px;overflow-wrap:anywhere}
+.proj .meta p{margin:4px 0 0;font-size:13px;color:var(--mute)}
+.proj .acts{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:12px 14px 14px}
+.proj .acts>*{min-height:40px;font-size:14px;padding:0 8px}
+.proj .acts .go{grid-column:1/-1}
+#empty{color:var(--mute);margin:0}
 </style>
-<section class="how" aria-label="How to test">
-  <div><h3>Set up the scene</h3><p>Use the demo artwork or upload your own, then add layers and place them in the preview.</p></div>
-  <div><h3>Show the artwork</h3><p>Open the same page on a laptop and tap “Show full screen”, or print the image.</p></div>
-  <div><h3>Scan with your phone</h3><p>On the phone, press Start AR, allow the camera and point it at the artwork. Videos play when it's found.</p></div>
+<section id="projects" aria-label="My projects">
+  <div><h2>My projects</h2><p class="note" id="projNote"></p><button type="button" id="reload">Refresh</button></div>
+  <div id="grid"></div>
+  <p id="empty" hidden>No projects yet. Build a scene above and press Save project.</p>
 </section>
 
 <style>
@@ -117,13 +152,26 @@ aside{display:flex;flex-direction:column;gap:16px}
 #arBox{position:absolute;inset:0;overflow:hidden}
 #arBar{position:absolute;top:0;left:0;right:0;display:flex;gap:8px;padding:max(12px,env(safe-area-inset-top)) 12px 12px;z-index:60}
 #arBar button{background:rgba(20,21,23,.7);color:#fff;border-color:rgba(255,255,255,.25)}
-#arMsg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(90vw,420px);color:#fff;text-align:center;z-index:55;font-size:16px}
+#arMsg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(90vw,420px);color:#fff;text-align:center;z-index:55}
 #arMsg b{display:block;font-size:22px;font-weight:500;margin-bottom:8px}
-#arMsg .bar{height:6px;background:#333;border-radius:3px;margin-top:14px;overflow:hidden}
-#arMsg .bar i{display:block;height:100%;width:0;background:var(--acc)}
+.bar{height:6px;background:color-mix(in srgb,var(--mute) 35%,transparent);border-radius:3px;margin-top:12px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--acc)}
 #full{position:fixed;inset:0;background:#fff;z-index:70;display:none;align-items:center;justify-content:center;cursor:zoom-out}
 #full.open{display:flex}
 #full img{max-width:100%;max-height:100%;object-fit:contain}
+#dlg{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;padding:16px}
+#dlg.open{display:flex}
+#dlg>div{background:var(--panel);color:var(--ink);border-radius:14px;width:min(100%,460px);max-height:calc(100vh - 32px);overflow:auto;padding:20px;display:flex;flex-direction:column;gap:14px}
+#dlg h2{font-size:22px}
+#dlg p{margin:0;font-size:15px}
+#dlg ol{margin:0;padding-left:20px;font-size:15px}
+#dlg li{margin-bottom:4px}
+#dlg .qr{display:flex;justify-content:center;background:#fff;border-radius:10px;padding:12px}
+#dlg .qr canvas{width:min(100%,260px);height:auto;image-rendering:pixelated}
+#dlg .link{font-size:14px;overflow-wrap:anywhere;background:var(--bg);padding:8px 10px;border-radius:8px}
+#dlg .status{font-size:14px;color:var(--mute)}
+#dlg .status.ok{color:var(--ok)}#dlg .status.bad{color:var(--bad)}
+#dlg .btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
 </style>
 <div id="ar" role="dialog" aria-label="AR camera view">
   <div id="arBox"></div>
@@ -131,7 +179,9 @@ aside{display:flex;flex-direction:column;gap:16px}
   <div id="arMsg"></div>
 </div>
 <div id="full" role="dialog" aria-label="Artwork full screen"><img id="fullImg" alt="Artwork"></div>
+<div id="dlg" role="dialog" aria-modal="true"><div id="dlgBody"></div></div>
 
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script type="importmap">
 {"imports":{
   "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
@@ -143,285 +193,487 @@ aside{display:flex;flex-direction:column;gap:16px}
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {TransformControls} from 'three/addons/controls/TransformControls.js';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {TRACKING, trackingOptions, makeContentRoot, readT, applyT, videoLayer, modelLayer, demoAnimLayer, demoObjLayer, layerFromSpec} from './js/scene.js';
 
 const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const SITE = new URL('.', location.href).href;
+const viewerUrl = id => SITE + 'view.html?p=' + id;
 const view = $('view');
 
-/* ---------- preview renderer ---------- */
-const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
+for (const [k, t] of Object.entries(TRACKING)) $('pTrack').append(el('option', {value: k, textContent: t.label}));
+
+/* ---------- preview ---------- */
+const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 view.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(40, 1, 0.01, 100);
 camera.position.set(0.9, 0.35, 2.3);
-const orbit = new OrbitControls(camera, renderer.domElement);
-orbit.enableDamping = true;
+const orbit = new OrbitControls(camera, renderer.domElement); orbit.enableDamping = true;
 scene.add(new THREE.HemisphereLight(0xffffff, 0x666677, 2.2));
 const grid = new THREE.GridHelper(4, 40, 0x888888, 0x888888);
-grid.material.opacity = .18; grid.material.transparent = true;
-grid.rotation.x = Math.PI/2; grid.position.z = -0.002;
+grid.material.opacity = .18; grid.material.transparent = true; grid.rotation.x = Math.PI / 2; grid.position.z = -0.002;
 scene.add(grid);
-
-/* Everything shown in AR lives in `content`; units: artwork width = 1, centred, facing +Z */
-const content = new THREE.Group();
-content.add(new THREE.HemisphereLight(0xffffff, 0x555566, 1.6));
-const sun = new THREE.DirectionalLight(0xffffff, 2); sun.position.set(0.5, 1, 1.5); content.add(sun);
-scene.add(content);
-
-const artMat = new THREE.MeshBasicMaterial({color:0xffffff});
-const artPlane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), artMat);
-scene.add(artPlane);
-const frame = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(1,1)), new THREE.LineBasicMaterial({color:0xff4f00}));
+const content = makeContentRoot(); scene.add(content);
+const artMat = new THREE.MeshBasicMaterial({color: 0xffffff});
+const artPlane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), artMat); scene.add(artPlane);
+const frame = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(1, 1)), new THREE.LineBasicMaterial({color: 0xff4f00}));
 scene.add(frame);
-
 const gizmo = new TransformControls(camera, renderer.domElement);
 gizmo.setSize(0.8);
 gizmo.addEventListener('dragging-changed', e => orbit.enabled = !e.value);
 scene.add(gizmo);
-
-function resize(){
+const ro = new ResizeObserver(() => {
   const w = view.clientWidth, h = view.clientHeight;
-  renderer.setSize(w, h, false); camera.aspect = w/h; camera.updateProjectionMatrix();
-}
-const ro = new ResizeObserver(resize); ro.observe(view);
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+});
+ro.observe(view);
 
 /* ---------- artwork ---------- */
-let artImg = null, artAspect = 1, compiledUrl = null;
+let artImg = null, artAspect = 1, artBlob = null, compiled = null; // compiled = ArrayBuffer of target.mind
 
 function setArtwork(img, name){
-  // downscale very large images: faster compile, same tracking
-  const max = 1000, s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
-  const c = document.createElement('canvas');
-  c.width = Math.round(img.naturalWidth*s); c.height = Math.round(img.naturalHeight*s);
-  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-  const url = c.toDataURL('image/jpeg', .92);
-  const out = new Image();
-  out.onload = () => {
-    artImg = out; artAspect = c.height / c.width;
-    if (compiledUrl){ URL.revokeObjectURL(compiledUrl); compiledUrl = null; }
-    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-    artMat.map?.dispose(); artMat.map = tex; artMat.needsUpdate = true;
-    artPlane.scale.set(1, artAspect, 1); frame.scale.set(1, artAspect, 1);
-    $('artThumb').src = url; $('fullImg').src = url;
-    $('artName').textContent = name;
-  };
-  out.src = url;
+  return new Promise(res => {
+    const max = 1000, s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = el('canvas', {width: Math.round(img.naturalWidth * s), height: Math.round(img.naturalHeight * s)});
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    const url = c.toDataURL('image/jpeg', .9);
+    artBlob = new Blob([b64bytes(url.slice(url.indexOf(',') + 1))], {type: 'image/jpeg'});
+    const out = new Image();
+    out.onload = () => {
+      artImg = out; artAspect = c.height / c.width; compiled = null;
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+      artMat.map?.dispose(); artMat.map = tex; artMat.needsUpdate = true;
+      artPlane.scale.set(1, artAspect, 1); frame.scale.set(1, artAspect, 1);
+      $('artThumb').src = url; $('fullImg').src = url; $('artName').textContent = name;
+      res();
+    };
+    out.src = url;
+  });
 }
+const loadImage = src => new Promise((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = () => rej(new Error('Image failed to load')); i.src = src; });
 
 function demoArtwork(){
-  // a busy, high-contrast generated painting: lots of corners = good tracking
-  const c = document.createElement('canvas'); c.width = 800; c.height = 1000;
-  const g = c.getContext('2d');
-  let seed = 7; const r = () => (seed = (seed*16807) % 2147483647) / 2147483647;
-  g.fillStyle = '#f3efe6'; g.fillRect(0,0,800,1000);
-  const pal = ['#ff4f00','#111','#1f5fbf','#f2c200','#2a9d5c','#d8d8d8'];
-  for (let i=0;i<140;i++){
-    g.fillStyle = pal[i%pal.length]; g.globalAlpha = .55 + r()*.45;
-    const x=r()*800, y=r()*1000, s=20+r()*120;
-    if (i%3===0){ g.beginPath(); g.arc(x,y,s/2,0,Math.PI*2); g.fill(); }
-    else if (i%3===1){ g.fillRect(x,y,s,s*(.3+r())); }
-    else { g.beginPath(); g.moveTo(x,y); g.lineTo(x+s,y+s*.2); g.lineTo(x+s*.3,y+s); g.closePath(); g.fill(); }
+  const c = el('canvas', {width: 800, height: 1000}); const g = c.getContext('2d');
+  let seed = 7; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  g.fillStyle = '#f3efe6'; g.fillRect(0, 0, 800, 1000);
+  const pal = ['#ff4f00', '#111', '#1f5fbf', '#f2c200', '#2a9d5c', '#d8d8d8'];
+  for (let i = 0; i < 140; i++){
+    g.fillStyle = pal[i % pal.length]; g.globalAlpha = .55 + r() * .45;
+    const x = r() * 800, y = r() * 1000, s = 20 + r() * 120;
+    if (i % 3 === 0){ g.beginPath(); g.arc(x, y, s / 2, 0, Math.PI * 2); g.fill(); }
+    else if (i % 3 === 1) g.fillRect(x, y, s, s * (.3 + r()));
+    else { g.beginPath(); g.moveTo(x, y); g.lineTo(x + s, y + s * .2); g.lineTo(x + s * .3, y + s); g.closePath(); g.fill(); }
   }
   g.globalAlpha = 1; g.strokeStyle = '#111'; g.lineWidth = 3;
-  for (let i=0;i<40;i++){ g.beginPath(); g.moveTo(r()*800,r()*1000); g.lineTo(r()*800,r()*1000); g.stroke(); }
+  for (let i = 0; i < 40; i++){ g.beginPath(); g.moveTo(r() * 800, r() * 1000); g.lineTo(r() * 800, r() * 1000); g.stroke(); }
   g.fillStyle = '#111'; g.font = '600 64px Geist, sans-serif'; g.fillText('AR LAYERS', 40, 950);
-  const img = new Image(); img.onload = () => setArtwork(img, 'Demo artwork'); img.src = c.toDataURL('image/png');
+  return loadImage(c.toDataURL('image/png')).then(img => setArtwork(img, 'Demo artwork'));
 }
 
-$('artFile').onchange = e => {
-  const f = e.target.files[0]; if (!f) return;
-  const img = new Image(); img.onload = () => setArtwork(img, f.name); img.src = URL.createObjectURL(f);
-  e.target.value = '';
+$('artFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { await setArtwork(await loadImage(URL.createObjectURL(f)), f.name); } catch (err){ info('Image problem', String(err.message)); }
 };
-$('showArt').onclick = () => { $('full').classList.add('open'); try{ $('full').requestFullscreen?.().catch(()=>{}); }catch{} };
-$('full').onclick = () => { $('full').classList.remove('open'); try{ document.fullscreenElement && document.exitFullscreen(); }catch{} };
+$('showArt').onclick = () => { $('full').classList.add('open'); try { $('full').requestFullscreen?.().catch(() => {}); } catch {} };
+$('full').onclick = () => { $('full').classList.remove('open'); try { document.fullscreenElement && document.exitFullscreen(); } catch {} };
 
 /* ---------- layers ---------- */
-const layers = []; // {id,name,type,obj,video?,tick?}
-let selected = null, nextId = 1;
+// L = {type, name, file, ext, aspect, obj, video, tick}
+const layers = [];
+let selected = null;
+const LABEL = {'video': 'Video', 'model': '3D', 'demo-anim': 'Demo', 'demo-obj': 'Demo'};
 
-function addLayer(name, type, obj, extra = {}){
-  const L = {id: nextId++, name, type, obj, ...extra};
-  obj.userData.layer = L;
-  content.add(obj); layers.push(L); select(L); renderList();
-  return L;
+function addLayer(L, place){
+  L.obj.userData.layer = L;
+  if (place) place(L.obj);
+  content.add(L.obj); layers.push(L);
+  L.video?.play().catch(() => {});
+  select(L); checkSizes();
 }
 function removeLayer(L){
   content.remove(L.obj);
   if (L.video){ L.video.pause(); L.video.removeAttribute('src'); L.video.load(); }
   layers.splice(layers.indexOf(L), 1);
-  if (selected === L) select(null);
-  renderList();
+  if (selected === L) select(null); else renderList();
+  checkSizes();
 }
-function select(L){
-  selected = L;
-  L ? gizmo.attach(L.obj) : gizmo.detach();
-  renderList();
-}
+function clearLayers(){ [...layers].forEach(removeLayer); }
+function select(L){ selected = L; L ? gizmo.attach(L.obj) : gizmo.detach(); renderList(); }
 function renderList(){
-  const ul = $('layers');
-  ul.innerHTML = '';
+  const ul = $('layers'); ul.innerHTML = '';
   $('noLayers').hidden = layers.length > 0;
   for (const L of layers){
-    const li = document.createElement('li');
-    if (L === selected) li.className = 'on';
-    const b = document.createElement('b'); b.textContent = L.name;
-    const sm = document.createElement('small'); sm.textContent = L.type;
-    const del = document.createElement('button'); del.type = 'button'; del.textContent = 'Remove';
+    const del = el('button', {type: 'button', textContent: 'Remove'});
     del.onclick = ev => { ev.stopPropagation(); removeLayer(L); };
-    li.append(b, sm, del);
+    const li = el('li', {className: L === selected ? 'on' : ''}, el('b', {textContent: L.name}), el('small', {textContent: LABEL[L.type]}), del);
     li.onclick = () => select(L);
     ul.append(li);
   }
 }
-
-function planeFor(tex, aspect){
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, aspect),
-    new THREE.MeshBasicMaterial({map:tex, transparent:true, side:THREE.DoubleSide, toneMapped:false}));
-  return m;
+const MB = 1024 * 1024;
+function checkSizes(){
+  const big = layers.filter(L => L.file && L.file.size > 25 * MB);
+  const huge = layers.filter(L => L.file && L.file.size > 95 * MB);
+  const w = $('sizeWarn');
+  w.hidden = !big.length;
+  w.textContent = huge.length ? `${huge[0].name} is over 95 MB. GitHub can't store files that big; compress it first.`
+    : big.length ? `${big[0].name} is ${(big[0].file.size / MB).toFixed(0)} MB. It will work, but phones will take longer to load it.` : '';
 }
 
-// video layer: covers the artwork by default, like Artivive
-$('vidFile').onchange = e => {
-  const f = e.target.files[0]; if (!f) return;
-  const v = document.createElement('video');
-  v.src = URL.createObjectURL(f); v.loop = true; v.muted = true; v.playsInline = true;
-  v.setAttribute('playsinline', ''); v.preload = 'auto';
-  v.addEventListener('loadedmetadata', () => {
-    const tex = new THREE.VideoTexture(v); tex.colorSpace = THREE.SRGBColorSpace;
-    const asp = v.videoHeight / v.videoWidth || artAspect;
-    const m = planeFor(tex, asp);
-    m.position.z = 0.005;
-    addLayer(f.name, 'Video', m, {video: v});
-    v.play().catch(()=>{});
-  }, {once:true});
-  e.target.value = '';
+$('vidFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const L = await videoLayer(URL.createObjectURL(f));
+    addLayer({...L, type: 'video', name: f.name, file: f, ext: (f.name.split('.').pop() || 'mp4').toLowerCase()});
+  } catch (err){ info('Video problem', String(err.message)); }
 };
-
-// 3D model layer: normalised to half the artwork width, standing in front of it
-const gltf = new GLTFLoader();
-function fitModel(root, size){
-  const box = new THREE.Box3().setFromObject(root);
-  const dim = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
-  const s = size / Math.max(dim.x, dim.y, dim.z || 1e-6);
-  const holder = new THREE.Group();
-  root.position.sub(mid); root.position.y += dim.y/2;
-  const inner = new THREE.Group(); inner.add(root); inner.scale.setScalar(s);
-  holder.add(inner);
-  return holder;
-}
-$('glbFile').onchange = e => {
-  const f = e.target.files[0]; if (!f) return;
-  const url = URL.createObjectURL(f);
-  gltf.load(url, res => {
-    const holder = fitModel(res.scene, 0.5);
-    holder.position.set(0, -artAspect/4, 0.15);
-    let mixer = null;
-    if (res.animations.length){ mixer = new THREE.AnimationMixer(res.scene); res.animations.forEach(a => mixer.clipAction(a).play()); }
-    addLayer(f.name, '3D', holder, {tick: dt => mixer?.update(dt)});
-  }, undefined, err => alertBox('That model could not be loaded. Use a single .glb file (textures embedded, no Draco compression).'));
-  e.target.value = '';
+$('glbFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const L = await modelLayer(URL.createObjectURL(f));
+    addLayer({...L, type: 'model', name: f.name, file: f, ext: 'glb'}, o => o.position.set(0, -artAspect / 4, 0.15));
+  } catch (err){ info('Model problem', 'That model could not be loaded. Use a single .glb file with textures embedded and no Draco compression.'); }
 };
+$('demoAnim').onclick = () => addLayer({...demoAnimLayer(), type: 'demo-anim', name: 'Demo animation'}, o => { o.scale.setScalar(0.6); o.position.set(0, artAspect * 0.15, 0.02); });
+$('demoObj').onclick = () => addLayer({...demoObjLayer(), type: 'demo-obj', name: 'Demo 3D object'}, o => o.position.set(0.15, -artAspect * 0.2, 0.2));
 
-// demo animated layer (stands in for a video, generated in the page)
-$('demoAnim').onclick = () => {
-  const c = document.createElement('canvas'); c.width = c.height = 512;
-  const g = c.getContext('2d');
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  const m = planeFor(tex, 1);
-  m.scale.setScalar(0.6); m.position.set(0, artAspect*0.15, 0.02);
-  let t = 0;
-  addLayer('Demo animation', 'Video', m, {tick: dt => {
-    t += dt; g.clearRect(0,0,512,512);
-    for (let i=0;i<6;i++){
-      const k = (t*0.5 + i/6) % 1;
-      g.strokeStyle = `rgba(255,79,0,${1-k})`; g.lineWidth = 14*(1-k)+2;
-      g.beginPath(); g.arc(256,256,20+k*230,0,Math.PI*2); g.stroke();
-    }
-    g.fillStyle = '#ff4f00'; g.beginPath(); g.arc(256,256,40+12*Math.sin(t*4),0,Math.PI*2); g.fill();
-    tex.needsUpdate = true;
-  }});
-};
-
-// demo 3D object
-$('demoObj').onclick = () => {
-  const mesh = new THREE.Mesh(new THREE.TorusKnotGeometry(0.5, 0.17, 160, 24),
-    new THREE.MeshStandardMaterial({color:0xff4f00, metalness:.3, roughness:.35}));
-  const holder = fitModel(mesh, 0.4);
-  holder.position.set(0.15, -artAspect*0.2, 0.2);
-  addLayer('Demo 3D object', '3D', holder, {tick: dt => { mesh.rotation.y += dt*0.8; }});
-};
-
-/* modes */
-document.querySelectorAll('.modes button').forEach(b => b.onclick = () => {
+document.querySelectorAll('.modes [data-m]').forEach(b => b.onclick = () => {
   gizmo.setMode(b.dataset.m);
-  document.querySelectorAll('.modes button').forEach(x => x.setAttribute('aria-pressed', x === b));
+  document.querySelectorAll('.modes [data-m]').forEach(x => x.setAttribute('aria-pressed', x === b));
 });
 
-/* tap-to-select in the viewport */
 const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
 let downAt = null;
 renderer.domElement.addEventListener('pointerdown', e => downAt = [e.clientX, e.clientY]);
 renderer.domElement.addEventListener('pointerup', e => {
-  if (!downAt || Math.hypot(e.clientX-downAt[0], e.clientY-downAt[1]) > 6 || gizmo.dragging) return;
+  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6 || gizmo.dragging) return;
   const r = renderer.domElement.getBoundingClientRect();
-  ptr.set(((e.clientX-r.left)/r.width)*2-1, -((e.clientY-r.top)/r.height)*2+1);
+  ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ptr, camera);
   const hit = ray.intersectObjects(layers.map(l => l.obj), true)[0];
   if (hit){ let o = hit.object; while (o && !o.userData.layer) o = o.parent; select(o?.userData.layer || null); }
   else select(null);
 });
 
-/* preview loop */
 const clock = new THREE.Clock();
 let previewOn = true;
-function tickLayers(dt){ for (const L of layers) L.tick?.(dt); }
+const tickLayers = dt => layers.forEach(L => L.tick?.(dt));
 renderer.setAnimationLoop(() => {
   if (!previewOn) return;
   const dt = Math.min(clock.getDelta(), 0.1);
   tickLayers(dt); orbit.update(); renderer.render(scene, camera);
 });
 
-/* ---------- AR mode ---------- */
+/* ---------- target compile ---------- */
+async function compileTarget(onPct){
+  if (compiled) return compiled;
+  const {Compiler} = await import('mind-ar/dist/mindar-image.prod.js');
+  const compiler = new Compiler();
+  await compiler.compileImageTargets([artImg], p => onPct(Math.round(p)));
+  compiled = await compiler.exportData();
+  return compiled;
+}
+
+/* ---------- dialogs ---------- */
+const dlg = $('dlg'), dlgBody = $('dlgBody');
+function openDlg(...nodes){ dlgBody.innerHTML = ''; dlgBody.append(...nodes); dlg.classList.add('open'); dlgBody.querySelector('button,input')?.focus(); }
+function closeDlg(){ dlg.classList.remove('open'); stopPoll(); }
+dlg.addEventListener('click', e => { if (e.target === dlg && !dlg.dataset.busy) closeDlg(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && dlg.classList.contains('open') && !dlg.dataset.busy) closeDlg(); });
+const btn = (text, fn, cls = '') => { const b = el('button', {type: 'button', textContent: text, className: cls}); b.onclick = fn; return b; };
+function info(title, text){ openDlg(el('h2', {textContent: title}), el('p', {textContent: text}), el('div', {className: 'btns'}, btn('OK', closeDlg, 'go'))); }
+function progressDlg(title){
+  const st = el('p', {className: 'status'}), bar = el('div', {className: 'bar'}, el('i'));
+  dlg.dataset.busy = '1';
+  openDlg(el('h2', {textContent: title}), st, bar);
+  return (text, pct) => { st.textContent = text; bar.firstChild.style.width = (pct ?? 0) + '%'; };
+}
+
+/* ---------- GitHub ---------- */
+function guessRepo(){
+  const h = location.hostname;
+  if (h.endsWith('.github.io')) return {owner: h.split('.')[0], repo: location.pathname.split('/')[1] || '', branch: 'main'};
+  return {owner: '', repo: '', branch: 'main'};
+}
+function ghCfg(){ try { return JSON.parse(localStorage.getItem('arGh') || 'null'); } catch { return null; } }
+function setCfg(c){ try { c ? localStorage.setItem('arGh', JSON.stringify(c)) : localStorage.removeItem('arGh'); } catch {} updateGhBtn(); }
+function updateGhBtn(){
+  const c = ghCfg();
+  $('ghBtn').classList.toggle('on', !!c?.token);
+  $('ghLabel').textContent = c?.token ? `${c.owner}/${c.repo}` : 'Connect GitHub';
+}
+async function api(path, opts = {}){
+  const c = ghCfg();
+  const r = await fetch(`https://api.github.com/repos/${c.owner}/${c.repo}${path}`, {...opts, cache: 'no-store', headers: {
+    Authorization: 'Bearer ' + c.token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28',
+    ...(opts.body ? {'Content-Type': 'application/json'} : {})}});
+  if (!r.ok){
+    let m = ''; try { m = (await r.json()).message; } catch {}
+    const e = new Error(`GitHub said ${r.status}${m ? ': ' + m : ''}`); e.status = r.status; throw e;
+  }
+  return r.status === 204 ? null : r.json();
+}
+const b64bytes = s => Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0));
+const blobB64 = blob => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result.slice(fr.result.indexOf(',') + 1)); fr.onerror = rej; fr.readAsDataURL(blob); });
+const jsonBlob = o => new Blob([JSON.stringify(o, null, 1)], {type: 'application/json'});
+const encPath = p => p.split('/').map(encodeURIComponent).join('/');
+async function readJson(path){
+  try { const j = await api('/contents/' + encPath(path) + '?ref=' + ghCfg().branch); return JSON.parse(new TextDecoder().decode(b64bytes(j.content))); }
+  catch (e){ if (e.status === 404) return null; throw e; }
+}
+// One commit with many files. files: [{path, blob}] or [{path, del: true}]
+async function commitFiles(files, message, onStep){
+  const br = ghCfg().branch;
+  const head = (await api('/git/ref/heads/' + br)).object.sha;
+  const baseTree = (await api('/git/commits/' + head)).tree.sha;
+  const tree = []; let done = 0;
+  const total = files.reduce((n, f) => n + (f.blob?.size || 0), 0) || 1;
+  for (const f of files){
+    if (f.del){ tree.push({path: f.path, mode: '100644', type: 'blob', sha: null}); continue; }
+    onStep(`Uploading ${f.path.split('/').pop()}…`, Math.round(done / total * 100));
+    const b = await api('/git/blobs', {method: 'POST', body: JSON.stringify({content: await blobB64(f.blob), encoding: 'base64'})});
+    tree.push({path: f.path, mode: '100644', type: 'blob', sha: b.sha});
+    done += f.blob.size;
+  }
+  onStep('Committing…', 100);
+  const t = await api('/git/trees', {method: 'POST', body: JSON.stringify({base_tree: baseTree, tree})});
+  const c = await api('/git/commits', {method: 'POST', body: JSON.stringify({message, tree: t.sha, parents: [head]})});
+  await api('/git/refs/heads/' + br, {method: 'PATCH', body: JSON.stringify({sha: c.sha})});
+}
+
+function connectDlg(after){
+  const c = ghCfg() || guessRepo();
+  const owner = el('input', {type: 'text', value: c.owner || '', autocomplete: 'off'});
+  const repo = el('input', {type: 'text', value: c.repo || '', autocomplete: 'off'});
+  const token = el('input', {type: 'password', value: c.token || '', autocomplete: 'off', placeholder: 'github_pat_…'});
+  const st = el('p', {className: 'status'});
+  const link = el('a', {href: 'https://github.com/settings/personal-access-tokens/new', target: '_blank', rel: 'noopener', textContent: 'Create a fine-grained token'});
+  const steps = el('ol', {},
+    el('li', {}, link),
+    el('li', {textContent: `Repository access: Only select repositories → ${c.owner || 'you'}/${c.repo || 'this repo'}.`}),
+    el('li', {textContent: 'Permissions → Repository → Contents: Read and write.'}),
+    el('li', {textContent: 'Generate, copy it and paste it below. It stays in this browser only.'}));
+  const connect = btn('Connect', async () => {
+    const cfg = {owner: owner.value.trim(), repo: repo.value.trim(), branch: 'main', token: token.value.trim()};
+    if (!cfg.owner || !cfg.repo || !cfg.token){ st.className = 'status bad'; st.textContent = 'Fill in all three fields.'; return; }
+    st.className = 'status'; st.textContent = 'Checking…';
+    const old = ghCfg(); setCfg(cfg);
+    try {
+      const r = await api('');
+      if (!r.permissions?.push) throw new Error('This token can read the repo but not write to it. Give it Contents: Read and write.');
+      cfg.branch = r.default_branch || 'main'; setCfg(cfg);
+      closeDlg(); loadProjects(); after?.();
+    } catch (e){ setCfg(old); st.className = 'status bad'; st.textContent = e.status === 401 ? 'That token was not accepted.' : e.status === 404 ? 'Repo not found, or the token has no access to it.' : String(e.message); }
+  }, 'go');
+  const btns = el('div', {className: 'btns'});
+  if (ghCfg()?.token) btns.append(btn('Disconnect', () => { setCfg(null); closeDlg(); loadProjects(); }));
+  btns.append(btn('Cancel', closeDlg), connect);
+  openDlg(el('h2', {textContent: 'Connect GitHub'}),
+    el('p', {textContent: 'Saving writes the project files into your repository, which GitHub Pages then serves. That needs a token with write access to this one repo.'}),
+    steps,
+    el('div', {className: 'row'}, el('label', {className: 'field'}, 'Owner', owner), el('label', {className: 'field'}, 'Repository', repo)),
+    el('label', {className: 'field'}, 'Token', token), st, btns);
+}
+$('ghBtn').onclick = () => connectDlg();
+
+/* ---------- projects ---------- */
+let current = null; // {id, created} when editing a saved project
+const slug = s => (s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32) || 'project');
+const rand = () => Math.random().toString(36).slice(2, 6);
+
+function setEditing(p){
+  current = p ? {id: p.id, created: p.created} : null;
+  $('editing').textContent = p ? 'Editing' : 'New';
+  $('save').textContent = p ? 'Save changes' : 'Save project';
+}
+
+async function saveProject(){
+  if (!ghCfg()?.token) return connectDlg(saveProject);
+  if (!artImg) return;
+  if (layers.some(L => L.file && L.file.size > 95 * MB)) return info('File too large', 'One layer is over 95 MB. Compress it, then save again.');
+  const name = $('pName').value.trim() || 'Untitled';
+  const id = current?.id || slug(name) + '-' + rand();
+  const dir = 'projects/' + id + '/';
+  const step = progressDlg('Saving ' + name);
+  try {
+    step('Preparing the artwork for tracking…', 0);
+    const target = await compileTarget(p => step('Preparing the artwork for tracking…', p));
+    const now = new Date().toISOString();
+    const files = [], specs = [];
+    layers.forEach((L, i) => {
+      const spec = {type: L.type, name: L.name, t: readT(L.obj)};
+      if (L.file){ spec.file = `layer-${i + 1}.${L.ext}`; files.push({path: dir + spec.file, blob: L.file}); }
+      if (L.type === 'video') spec.aspect = L.aspect;
+      specs.push(spec);
+    });
+    const project = {v: 1, id, name, created: current?.created || now, updated: now, artAspect, tracking: $('pTrack').value, layers: specs};
+    files.push({path: dir + 'target.mind', blob: new Blob([target])}, {path: dir + 'art.jpg', blob: artBlob}, {path: dir + 'project.json', blob: jsonBlob(project)});
+    step('Reading your project list…', 0);
+    if (current){
+      const old = await readJson(dir + 'project.json');
+      const keep = new Set(specs.map(s => s.file).filter(Boolean));
+      (old?.layers || []).forEach(s => { if (s.file && !keep.has(s.file)) files.push({path: dir + s.file, del: true}); });
+    }
+    const index = ((await readJson('projects/index.json')) || []).filter(p => p.id !== id);
+    index.unshift({id, name, created: project.created, updated: now});
+    files.push({path: 'projects/index.json', blob: jsonBlob(index)});
+    await commitFiles(files, (current ? 'Update' : 'Add') + ' AR project: ' + name, step);
+    delete dlg.dataset.busy;
+    setEditing(project);
+    renderProjects(index);
+    shareDlg(project, true);
+  } catch (e){
+    delete dlg.dataset.busy;
+    console.error(e);
+    info('Save failed', String(e.message || e));
+  }
+}
+$('save').onclick = saveProject;
+$('newProj').onclick = async () => {
+  clearLayers(); setEditing(null); $('pName').value = ''; $('pTrack').value = 'responsive';
+  await demoArtwork();
+};
+
+let pollTimer = null;
+function stopPoll(){ clearTimeout(pollTimer); pollTimer = null; }
+function drawQR(text){
+  const q = qrcode(0, 'M'); q.addData(text); q.make();
+  const n = q.getModuleCount(), cell = 10, m = 4, size = (n + m * 2) * cell;
+  const c = el('canvas', {width: size, height: size}); const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, size, size); g.fillStyle = '#000';
+  for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) g.fillRect((k + m) * cell, (r + m) * cell, cell, cell);
+  return c;
+}
+function shareDlg(p, justSaved){
+  const url = viewerUrl(p.id);
+  const qr = drawQR(url);
+  const st = el('p', {className: 'status'});
+  const dl = el('a', {className: 'btn', textContent: 'Download QR', download: p.id + '-qr.png', href: qr.toDataURL('image/png')});
+  const copy = btn('Copy link', async () => { try { await navigator.clipboard.writeText(url); copy.textContent = 'Copied'; } catch { copy.textContent = 'Copy failed'; } });
+  openDlg(el('h2', {textContent: justSaved ? 'Saved: ' + p.name : p.name}),
+    el('div', {className: 'qr'}, qr),
+    el('a', {className: 'link', href: url, target: '_blank', rel: 'noopener', textContent: url}),
+    st, el('div', {className: 'btns'}, dl, copy, btn('Done', closeDlg, 'go')));
+  if (!justSaved) return;
+  // GitHub Pages takes about a minute to publish a new commit
+  st.textContent = 'Publishing on GitHub Pages… usually takes about a minute.';
+  const t0 = Date.now();
+  const poll = async () => {
+    try {
+      const r = await fetch(SITE + 'projects/' + p.id + '/project.json?t=' + Date.now(), {cache: 'no-store'});
+      if (r.ok && (await r.json()).updated === p.updated){ st.className = 'status ok'; st.textContent = 'Live. The link and QR code work now.'; loadProjects(); return; }
+    } catch {}
+    if (Date.now() - t0 > 5 * 60e3){ st.textContent = 'Still publishing. Check the Actions tab of your repo if it takes much longer.'; return; }
+    pollTimer = setTimeout(poll, 6000);
+  };
+  stopPoll(); pollTimer = setTimeout(poll, 6000);
+}
+
+async function editProject(meta){
+  const dir = SITE + 'projects/' + meta.id + '/';
+  const step = progressDlg('Opening ' + meta.name);
+  try {
+    step('Loading project…', 5);
+    const r = await fetch(dir + 'project.json?t=' + Date.now(), {cache: 'no-store'});
+    if (!r.ok) throw new Error('This project is not live yet. Wait a minute after saving, then try again.');
+    const p = await r.json();
+    const v = encodeURIComponent(p.updated);
+    clearLayers();
+    await setArtwork(await loadImage(dir + 'art.jpg?v=' + v), meta.name + ' artwork');
+    step('Loading tracking data…', 20);
+    compiled = await (await fetch(dir + 'target.mind?v=' + v)).arrayBuffer();
+    let i = 0;
+    for (const s of p.layers){
+      step('Loading ' + s.name + '…', 30 + Math.round(i++ / Math.max(p.layers.length, 1) * 70));
+      const L = await layerFromSpec(s, dir, v);
+      const extra = {type: s.type, name: s.name};
+      if (s.file){
+        extra.file = new File([await (await fetch(dir + s.file + '?v=' + v)).blob()], s.file);
+        extra.ext = s.file.split('.').pop();
+      }
+      addLayer({...L, ...extra}, o => applyT(o, s.t));
+    }
+    $('pName').value = p.name; $('pTrack').value = TRACKING[p.tracking] ? p.tracking : 'responsive';
+    setEditing(p); select(null);
+    delete dlg.dataset.busy; closeDlg();
+    view.scrollIntoView({behavior: 'smooth', block: 'start'});
+  } catch (e){ delete dlg.dataset.busy; info('Could not open project', String(e.message || e)); }
+}
+
+function deleteDlg(meta){
+  const st = el('p', {className: 'status'});
+  const go = btn('Delete', async () => {
+    go.disabled = true; st.textContent = 'Deleting…';
+    try {
+      const dir = 'projects/' + meta.id + '/';
+      const p = await readJson(dir + 'project.json');
+      const files = ['project.json', 'target.mind', 'art.jpg', ...(p?.layers || []).map(s => s.file).filter(Boolean)].map(f => ({path: dir + f, del: true}));
+      const index = ((await readJson('projects/index.json')) || []).filter(x => x.id !== meta.id);
+      files.push({path: 'projects/index.json', blob: jsonBlob(index)});
+      await commitFiles(p ? files : files.slice(-1), 'Delete AR project: ' + meta.name, () => {});
+      if (current?.id === meta.id) setEditing(null);
+      renderProjects(index); closeDlg();
+    } catch (e){ go.disabled = false; st.className = 'status bad'; st.textContent = String(e.message || e); }
+  }, 'go');
+  openDlg(el('h2', {textContent: 'Delete ' + meta.name + '?'}),
+    el('p', {textContent: 'This removes the project and its files from your repo. Its link and QR code will stop working. Git history keeps a copy, but the site will not.'}),
+    st, el('div', {className: 'btns'}, btn('Cancel', closeDlg), go));
+}
+
+function renderProjects(list){
+  const g = $('grid'); g.innerHTML = '';
+  $('empty').hidden = list.length > 0;
+  const fmt = new Intl.DateTimeFormat(undefined, {day: 'numeric', month: 'short', year: 'numeric'});
+  for (const m of list){
+    const img = el('img', {alt: '', loading: 'lazy', src: SITE + 'projects/' + m.id + '/art.jpg?v=' + encodeURIComponent(m.updated)});
+    const thumb = el('div', {className: 'thumb'}, img);
+    img.onerror = () => thumb.replaceChildren(el('span', {textContent: 'Publishing…'}));
+    const acts = el('div', {className: 'acts'},
+      el('a', {className: 'btn go', href: viewerUrl(m.id), target: '_blank', rel: 'noopener', textContent: 'Open viewer'}),
+      btn('QR & link', () => shareDlg(m)), btn('Edit', () => editProject(m)));
+    if (ghCfg()?.token) acts.append(btn('Delete', () => deleteDlg(m)));
+    g.append(el('article', {className: 'proj'}, thumb,
+      el('div', {className: 'meta'}, el('h3', {textContent: m.name}), el('p', {textContent: 'Updated ' + fmt.format(new Date(m.updated))})), acts));
+  }
+}
+async function loadProjects(){
+  $('projNote').textContent = ghCfg()?.token ? '' : 'Connect GitHub to save, edit and delete projects.';
+  try {
+    const list = ghCfg()?.token ? await readJson('projects/index.json')
+      : await fetch(SITE + 'projects/index.json?t=' + Date.now(), {cache: 'no-store'}).then(r => r.ok ? r.json() : []);
+    renderProjects(Array.isArray(list) ? list : []);
+  } catch (e){ $('projNote').textContent = 'Could not load projects: ' + (e.message || e); }
+}
+$('reload').onclick = loadProjects;
+
+/* ---------- test AR in this browser ---------- */
 const ar = $('ar'), arMsg = $('arMsg');
 let mind = null;
-
 function msg(title, text, pct){
-  arMsg.innerHTML = '';
-  if (!title) return;
-  const b = document.createElement('b'); b.textContent = title; arMsg.append(b);
-  if (text){ const p = document.createElement('div'); p.textContent = text; arMsg.append(p); }
-  if (pct != null){ const bar = document.createElement('div'); bar.className = 'bar'; const i = document.createElement('i'); i.style.width = pct + '%'; bar.append(i); arMsg.append(bar); }
+  arMsg.innerHTML = ''; if (!title) return;
+  arMsg.append(el('b', {textContent: title}));
+  if (text) arMsg.append(el('div', {textContent: text}));
+  if (pct != null){ const b = el('div', {className: 'bar'}, el('i')); b.firstChild.style.width = pct + '%'; arMsg.append(b); }
 }
-function alertBox(text){ ar.classList.add('open'); msg('Something went wrong', text); }
-
 async function startAR(){
   if (!artImg) return;
   ar.classList.add('open'); previewOn = false; gizmo.detach();
-  // play videos muted now, inside the tap, so phones allow it later
-  layers.forEach(L => { if (L.video){ L.video.muted = true; L.video.play().then(()=>L.video.pause()).catch(()=>{}); } });
+  layers.forEach(L => { if (L.video){ L.video.muted = true; L.video.play().then(() => L.video.pause()).catch(() => {}); } });
   try {
     msg('Loading AR engine', 'About 2 MB, only the first time.');
-    const [{Compiler}, {MindARThree}] = await Promise.all([
-      import('mind-ar/dist/mindar-image.prod.js'),
-      import('mind-ar/dist/mindar-image-three.prod.js')
-    ]);
-    if (!compiledUrl){
-      msg('Preparing the artwork', 'Analysing the image for tracking…', 0);
-      const compiler = new Compiler();
-      await compiler.compileImageTargets([artImg], p => msg('Preparing the artwork', 'Analysing the image for tracking…', Math.round(p)));
-      const buf = await compiler.exportData();
-      compiledUrl = URL.createObjectURL(new Blob([buf]));
-    }
-    if (!navigator.mediaDevices?.getUserMedia) throw new Error('nocam');
+    const {MindARThree} = await import('mind-ar/dist/mindar-image-three.prod.js');
+    const buf = await compileTarget(p => msg('Preparing the artwork', 'Analysing the image for tracking…', p));
+    if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error('nocam'), {name: 'NotAllowedError'});
     msg('Starting camera', 'Allow camera access when asked.');
-    mind = new MindARThree({container: $('arBox'), imageTargetSrc: compiledUrl, uiScanning: 'no', uiLoading: 'no', uiError: 'no', filterMinCF: 0.0001, filterBeta: 0.001});
+    mind = new MindARThree({container: $('arBox'), imageTargetSrc: URL.createObjectURL(new Blob([buf])),
+      uiScanning: 'no', uiLoading: 'no', uiError: 'no', ...trackingOptions($('pTrack').value)});
     const anchor = mind.addAnchor(0);
-    anchor.group.add(content); // same units as the preview: artwork width = 1
+    anchor.group.add(content);
     const vids = layers.filter(L => L.video).map(L => L.video);
-    anchor.onTargetFound = () => { msg(''); vids.forEach(v => v.play().catch(()=>{})); };
-    anchor.onTargetLost = () => { msg('Point at the artwork', ''); vids.forEach(v => v.pause()); };
+    anchor.onTargetFound = () => { msg(''); vids.forEach(v => v.play().catch(() => {})); };
+    anchor.onTargetLost = () => { msg('Point at the artwork'); vids.forEach(v => v.pause()); };
     $('arSound').hidden = vids.length === 0;
     await mind.start();
     msg('Point at the artwork', 'Hold the phone so the whole image is in view.');
@@ -429,33 +681,31 @@ async function startAR(){
     mind.renderer.setAnimationLoop(() => { tickLayers(Math.min(c2.getDelta(), .1)); mind.renderer.render(mind.scene, mind.camera); });
   } catch (err){
     console.error(err);
-    const cam = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError' || err.message === 'nocam' || /permission|getUserMedia|video/i.test(String(err.message)));
+    const cam = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError' || err.name === 'NotFoundError');
     msg(cam ? 'Camera not available here' : 'Could not start AR',
-        cam ? 'This page needs camera access. Open it from an https:// address in Safari or Chrome on your phone, and allow the camera.' : String(err && err.message || err));
+      cam ? 'This needs camera access from an https:// page. Allow the camera and try again.' : String(err && err.message || err));
   }
 }
-
 function stopAR(){
   try { mind?.renderer.setAnimationLoop(null); mind?.stop(); } catch {}
-  $('arBox').innerHTML = '';
-  mind = null;
+  $('arBox').innerHTML = ''; mind = null;
   scene.add(content);
-  layers.forEach(L => { if (L.video){ L.video.muted = true; $('arSound').textContent = 'Sound on'; L.video.play().catch(()=>{}); } });
+  layers.forEach(L => { if (L.video){ L.video.muted = true; L.video.play().catch(() => {}); } });
+  $('arSound').textContent = 'Sound on';
   ar.classList.remove('open'); msg('');
   previewOn = true; clock.getDelta();
   if (selected) gizmo.attach(selected.obj);
 }
-
-$('startAR').onclick = startAR;
+$('testAR').onclick = startAR;
 $('arClose').onclick = stopAR;
 $('arSound').onclick = () => {
   const on = $('arSound').textContent === 'Sound on';
-  layers.forEach(L => { if (L.video){ L.video.muted = !on; } });
+  layers.forEach(L => { if (L.video) L.video.muted = !on; });
   $('arSound').textContent = on ? 'Sound off' : 'Sound on';
 };
 
-demoArtwork();
-renderList();
+updateGhBtn(); renderList(); loadProjects();
+await demoArtwork();
 </script>
 </body>
 </html>
